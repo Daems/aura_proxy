@@ -2,11 +2,12 @@ import os
 import random
 import uuid
 import time
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, cast
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
 
 # ====== OpenAI ======
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
@@ -58,12 +59,12 @@ async def guard_chat(req: ChatRequest):
 
     result = client.chat.completions.create(
         model=req.model,
-        messages=[m.model_dump() for m in req.messages]
+        messages=cast(list[ChatCompletionMessageParam], [m.model_dump() for m in req.messages])
     )
 
     return ChatResponse(
         id=str(uuid.uuid4()),
-        content=result.choices[0].message.content,
+        content=result.choices[0].message.content or "",
         integrity=state.integrity,
         status=state.status
     )
