@@ -5,6 +5,7 @@ import time
 from typing import List, Optional, Dict
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from openai import OpenAI
 
@@ -71,3 +72,61 @@ async def guard_chat(req: ChatRequest):
 @app.get("/health")
 def health():
     return {"ok": True}
+
+@app.get("/v1/sessions")
+def list_sessions():
+    return [
+        {"session_id": s.session_id, "integrity": s.integrity, "status": s.status}
+        for s in SESSIONS.values()
+    ]
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard():
+    rows = ""
+    for s in SESSIONS.values():
+        bar_color = "#e74c3c" if s.status == "COLLAPSED" else ("#f39c12" if s.integrity < 40 else "#2ecc71")
+        rows += f"""
+        <tr>
+            <td>{s.session_id}</td>
+            <td>
+                <div style="background:#333;border-radius:4px;overflow:hidden;width:200px;display:inline-block;">
+                    <div style="width:{s.integrity}%;background:{bar_color};height:18px;transition:width 0.3s;"></div>
+                </div>
+                {s.integrity:.1f}
+            </td>
+            <td style="color:{bar_color};font-weight:bold;">{s.status}</td>
+        </tr>"""
+
+    if not rows:
+        rows = '<tr><td colspan="3" style="text-align:center;color:#888;">No active sessions yet.</td></tr>'
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="refresh" content="5">
+    <title>Puttering Dashboard</title>
+    <style>
+        body {{ font-family: monospace; background: #1a1a2e; color: #eee; padding: 2rem; }}
+        h1 {{ color: #a29bfe; }}
+        table {{ border-collapse: collapse; width: 100%; margin-top: 1rem; }}
+        th {{ text-align: left; padding: 0.5rem 1rem; border-bottom: 1px solid #444; color: #a29bfe; }}
+        td {{ padding: 0.5rem 1rem; border-bottom: 1px solid #2d2d2d; }}
+        .summary {{ margin-bottom: 1rem; color: #aaa; }}
+    </style>
+</head>
+<body>
+    <h1>Puttering Dashboard</h1>
+    <div class="summary">
+        Total sessions: {len(SESSIONS)} &nbsp;|&nbsp;
+        Collapsed: {sum(1 for s in SESSIONS.values() if s.status == "COLLAPSED")} &nbsp;|&nbsp;
+        Stable: {sum(1 for s in SESSIONS.values() if s.status == "STABLE")}
+        &nbsp;&nbsp;<span style="font-size:0.8em;color:#666;">(auto-refreshes every 5s)</span>
+    </div>
+    <table>
+        <thead><tr><th>Session ID</th><th>Integrity</th><th>Status</th></tr></thead>
+        <tbody>{rows}</tbody>
+    </table>
+</body>
+</html>"""
+    return html
