@@ -129,6 +129,51 @@ def test_independent_sessions_have_independent_integrity(client, mock_openai):
     assert main.SESSIONS["a"].integrity < main.SESSIONS["b"].integrity
 
 
+# ====== /v1/items/pricing ======
+
+def test_list_item_prices_returns_seeded_data(client):
+    r = client.get("/v1/items/pricing")
+    assert r.status_code == 200
+    body = r.json()
+    assert "Spike S" in body
+    assert body["Spike S"]["buy_price"] == 34.90
+    assert body["Spike S"]["sell_price"] == 45.19
+    assert body["Spike S"]["margin_pct"] == 29
+
+
+def test_get_item_price_known_item(client):
+    r = client.get("/v1/items/pricing/Carbon")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["buy_price"] == 154.30
+    assert body["sell_price"] == 242.10
+    assert body["margin_pct"] == 56
+
+
+def test_get_item_price_unknown_item_returns_404(client):
+    r = client.get("/v1/items/pricing/NonExistentItem12345")
+    assert r.status_code == 404
+
+
+def test_update_item_price(client):
+    payload = {"buy_price": 500.00, "sell_price": 1000.00, "margin_pct": 100}
+    r = client.put("/v1/items/pricing/Carbon", json=payload)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["buy_price"] == 500.00
+    assert body["sell_price"] == 1000.00
+    assert body["margin_pct"] == 100
+
+
+def test_update_item_price_creates_new_item(client):
+    payload = {"buy_price": 1000.00, "sell_price": 2000.00, "margin_pct": 100}
+    r = client.put("/v1/items/pricing/Brand New Item", json=payload)
+    assert r.status_code == 200
+    r2 = client.get("/v1/items/pricing/Brand New Item")
+    assert r2.status_code == 200
+    assert r2.json()["buy_price"] == 1000.00
+
+
 # ====== AuraState unit tests ======
 
 def test_aura_state_initial_values():
