@@ -19,10 +19,13 @@ import main  # noqa: E402  (env var must be set before import)
 
 @pytest.fixture(autouse=True)
 def clear_sessions():
-    """Isolate each test by resetting in-memory session state."""
+    """Isolate each test by resetting in-memory session and pricing state."""
     main.SESSIONS.clear()
+    original_prices = {k: v.model_copy() for k, v in main.ITEM_PRICES.items()}
     yield
     main.SESSIONS.clear()
+    main.ITEM_PRICES.clear()
+    main.ITEM_PRICES.update(original_prices)
 
 
 @pytest.fixture()
@@ -127,6 +130,57 @@ def test_independent_sessions_have_independent_integrity(client, mock_openai):
     client.post("/v1/guard/chat", json=payload_a)
     client.post("/v1/guard/chat", json=payload_b)  # only 1 request for b
     assert main.SESSIONS["a"].integrity < main.SESSIONS["b"].integrity
+
+
+# ====== /v1/prices ======
+
+def test_list_prices_returns_all_items(client):
+    r = client.get("/v1/prices")
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body) == len(main.ITEM_PRICES)
+    assert "Gallente Frigate" in body
+
+
+def test_list_prices_item_shape(client):
+    r = client.get("/v1/prices")
+    item = r.json()["Carbon"]
+    assert set(item.keys()) == {"buy_price", "sell_price", "margin_pct"}
+    assert item["buy_price"] == 154.30
+    assert item["sell_price"] == 242.10
+    assert item["margin_pct"] == 56
+
+
+def test_get_price_known_item(client):
+    r = client.get("/v1/prices/Carbon")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["buy_price"] == 154.30
+    assert body["sell_price"] == 242.10
+    assert body["margin_pct"] == 56
+
+
+def test_get_price_unknown_item_returns_404(client):
+    r = client.get("/v1/prices/NonExistentItem")
+    assert r.status_code == 404
+
+
+def test_update_price_existing_item(client):
+    payload = {"buy_price": 200.00, "sell_price": 300.00, "margin_pct": 50}
+    r = client.put("/v1/prices/Carbon", json=payload)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["buy_price"] == 200.00
+    assert body["sell_price"] == 300.00
+    assert body["margin_pct"] == 50
+    assert main.ITEM_PRICES["Carbon"].buy_price == 200.00
+
+
+def test_update_price_creates_new_item(client):
+    payload = {"buy_price": 1.00, "sell_price": 2.00, "margin_pct": 100}
+    r = client.put("/v1/prices/BrandNewItem", json=payload)
+    assert r.status_code == 200
+    assert "BrandNewItem" in main.ITEM_PRICES
 
 
 # ====== AuraState unit tests ======
