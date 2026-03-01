@@ -16,15 +16,17 @@ Deployed on **Render.com** (free tier).
 
 ```
 aura_proxy/
-├── main.py           # Entire application — FastAPI app, models, state, routes
-├── requirements.txt  # Pinned Python dependencies
-├── start.sh          # Uvicorn startup script used by Render
-├── render.yaml       # Render deployment configuration
-├── .gitignore        # Python / venv / IDE ignores
-└── README.md         # One-line project description
+├── main.py                # Entire application — FastAPI app, models, state, routes
+├── test_main.py           # Pytest suite (12 tests, no live OpenAI calls)
+├── requirements.txt       # Pinned production dependencies
+├── requirements-dev.txt   # Test-only dependencies (pytest, httpx)
+├── start.sh               # Uvicorn startup script used by Render
+├── render.yaml            # Render deployment configuration
+├── .gitignore             # Python / venv / IDE ignores
+└── README.md              # One-line project description
 ```
 
-There are **no sub-packages, no test directory, no migrations, and no database**.
+There are **no sub-packages, no migrations, and no database**.
 
 ---
 
@@ -36,7 +38,7 @@ There are **no sub-packages, no test directory, no migrations, and no database**
 | Web framework | FastAPI | 0.115.0 |
 | ASGI server | Uvicorn (standard) | 0.30.6 |
 | Validation | Pydantic v2 | 2.9.2 |
-| LLM client | openai | 1.54.4 |
+| LLM client | openai | 1.57.4 |
 
 ---
 
@@ -192,12 +194,36 @@ Errors from the OpenAI client are not caught — they propagate as 500 errors. I
 
 ## Testing
 
-There are currently **no tests**. If you add tests:
+Tests live in `test_main.py` and cover all critical behaviours.
 
-- Use `pytest` with `httpx` (`pip install pytest httpx`).
-- Use FastAPI's `TestClient` for route-level tests.
+**Running the tests:**
+
+```bash
+# Install test-only deps (once)
+pip install -r requirements-dev.txt
+
+# Run the full suite
+pytest test_main.py -v
+```
+
+**What is tested:**
+
+| Test | What it checks |
+|---|---|
+| `test_health` | `GET /health` returns `{"ok": true}` |
+| `test_chat_creates_session_and_returns_response` | Happy-path response shape |
+| `test_chat_custom_model_forwarded` | Custom model name reaches OpenAI client |
+| `test_chat_default_model_is_gpt4o_mini` | Default model is `gpt-4o-mini` |
+| `test_chat_integrity_decreases_each_request` | Integrity degrades on every call |
+| `test_chat_collapsed_session_returns_403` | Pre-collapsed session → 403 |
+| `test_chat_session_eventually_collapses` | Session with low integrity eventually returns 403 |
+| `test_independent_sessions_have_independent_integrity` | Sessions are isolated |
+| `test_aura_state_*` (4 tests) | `AuraState` unit behaviour |
+
+**Conventions:**
 - Mock `client.chat.completions.create` to avoid live OpenAI calls.
-- Add `pytest` and `httpx` to a `requirements-dev.txt` (do not pollute `requirements.txt`).
+- Each test clears `SESSIONS` via the `clear_sessions` autouse fixture.
+- Dev dependencies go in `requirements-dev.txt`; do not add them to `requirements.txt`.
 
 ---
 
